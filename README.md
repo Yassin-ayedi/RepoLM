@@ -1,4 +1,4 @@
-# RepoLM — Repository-to-Knowledge Engine
+# RepoLM V0 — Repository-to-Knowledge Engine
 
 RepoLM is a pipeline-based system that transforms source code repositories into structured, human-readable learning material.
 It analyzes a codebase, builds a semantic representation, and generates chapter-based explanations using a local LLM (`qwen3:8B` via Ollama).
