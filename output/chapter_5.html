@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch.5 — Testing the Implementation</title>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f0e0d; --surface: #161513; --surface2: #1d1b19;
+    --border: rgba(255,255,255,0.07); --border2: rgba(255,255,255,0.12);
+    --text: #e8e4dc; --text-muted: #8a8478; --text-dim: #4a4740;
+    --accent: #c9a96e; --accent2: #7eb8a4; --accent3: #9b8fd4;
+    --code-bg: #131211;
+  }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 16px; line-height: 1.8; }
+  .page { max-width: 780px; margin: 0 auto; padding: 80px 40px 120px; }
+  .chapter-eyebrow { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
+  .ch-tag { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid rgba(201,169,110,0.25); padding: 4px 10px; border-radius: 3px; }
+  .ch-progress { display: flex; gap: 4px; align-items: center; }
+  .ch-dot { width: 20px; height: 3px; border-radius: 2px; background: var(--text-dim); }
+  .ch-dot.done { background: var(--accent2); }
+  .ch-dot.active { background: var(--accent); }
+  .chapter-title { font-family: 'Lora', serif; font-size: 52px; font-weight: 400; line-height: 1.1; color: var(--text); margin-bottom: 16px; letter-spacing: -0.02em; }
+  .chapter-sub { font-size: 17px; color: var(--text-muted); font-weight: 300; margin-bottom: 56px; max-width: 560px; line-height: 1.6; }
+  .section-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .section { margin-bottom: 64px; }
+  .prose p { font-size: 16.5px; line-height: 1.85; color: #ccc8c0; margin-bottom: 24px; font-weight: 300; }
+  .ref { position: relative; color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 13.5px; background: rgba(201,169,110,0.08); border: 1px solid rgba(201,169,110,0.18); padding: 1px 7px; border-radius: 4px; cursor: pointer; transition: all 0.15s ease; display: inline-block; white-space: nowrap; }
+  .ref:hover { background: rgba(201,169,110,0.16); border-color: rgba(201,169,110,0.4); color: #e8c98a; }
+  .ref.concept { color: var(--accent2); background: rgba(126,184,164,0.08); border-color: rgba(126,184,164,0.2); }
+  .ref.concept:hover { background: rgba(126,184,164,0.16); border-color: var(--accent2); }
+  .concept-tooltip-wrap { position: relative; display: inline; }
+  .concept-popup { display: none; position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: 300px; background: #1a1917; border: 1px solid rgba(126,184,164,0.3); border-radius: 8px; padding: 14px; z-index: 300; pointer-events: none; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+  .concept-tooltip-wrap:hover .concept-popup { display: block; }
+  .concept-popup-title { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--accent2); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; }
+  .concept-popup p { font-size: 12.5px; color: #a0a090; line-height: 1.65; margin: 0; font-weight: 300; }
+  .file-map { display: flex; flex-direction: column; gap: 2px; }
+  .file-row { display: flex; border-radius: 5px; overflow: hidden; border: 1px solid var(--border); cursor: pointer; transition: border-color 0.15s; }
+  .file-row:hover { border-color: var(--border2); }
+  .file-row.active { border-color: rgba(201,169,110,0.4); }
+  .file-name-col { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent); padding: 10px 14px; background: var(--surface2); min-width: 200px; display: flex; align-items: center; flex-shrink: 0; }
+  .file-role-col { font-size: 13px; color: var(--text-muted); padding: 10px 16px; background: var(--surface); display: flex; align-items: center; flex: 1; font-weight: 300; }
+  .flow-row { display: grid; grid-template-columns: 1fr 40px 1fr 40px 1fr; gap: 0; align-items: stretch; }
+  .flow-node { border: 1px solid var(--border); border-radius: 6px; padding: 16px 18px; background: var(--surface); }
+  .flow-node.active-node { border-color: rgba(201,169,110,0.4); background: rgba(201,169,110,0.04); }
+  .flow-arrow-col { display: flex; align-items: center; justify-content: center; color: var(--text-dim); font-size: 18px; }
+  .flow-dir { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .flow-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 8px; }
+  .flow-vals { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent2); line-height: 1.8; }
+  .lab { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+  .lab-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: var(--surface2); border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; }
+  .lab-num { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--accent); border: 1px solid rgba(201,169,110,0.3); padding: 2px 8px; border-radius: 3px; }
+  .lab-type { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; }
+  .lab-title { font-size: 14px; font-weight: 400; color: var(--text); flex: 1; }
+  .lab-chevron { color: var(--text-dim); font-size: 12px; transition: transform 0.2s; }
+  .lab.open .lab-chevron { transform: rotate(180deg); }
+  .lab-body { display: none; padding: 20px 24px; background: var(--surface); }
+  .lab.open .lab-body { display: block; }
+  .lab-body p { font-size: 14.5px; color: #b8b0a4; line-height: 1.8; font-weight: 300; margin-bottom: 14px; }
+  .lab-goal { margin-top: 16px; padding: 10px 14px; background: rgba(126,184,164,0.06); border-left: 2px solid var(--accent2); border-radius: 0 4px 4px 0; font-size: 12.5px; color: var(--text-muted); font-style: italic; }
+  .summary-list { list-style: none; }
+  .summary-list li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 14.5px; color: #b8b4ac; font-weight: 300; line-height: 1.65; }
+  .summary-list li:last-child { border-bottom: none; }
+  .summary-list li::before { content: '—'; color: var(--accent); flex-shrink: 0; font-family: 'JetBrains Mono', monospace; }
+  .next-chapter { margin-top: 80px; padding: 32px 36px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: border-color 0.2s; text-decoration: none; }
+  .next-chapter:hover { border-color: var(--border2); }
+  .next-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; }
+  .next-title { font-family: 'Lora', serif; font-size: 24px; color: var(--text); font-weight: 400; }
+  .next-arrow { font-size: 28px; color: var(--text-dim); }
+  .code-panel { position: fixed; top: 0; right: -540px; width: 520px; height: 100vh; background: var(--code-bg); border-left: 1px solid var(--border2); display: flex; flex-direction: column; transition: right 0.35s cubic-bezier(0.4,0,0.2,1); z-index: 100; overflow: hidden; box-shadow: -8px 0 32px rgba(0,0,0,0.4); }
+  .code-panel.open { right: 0; }
+  body.panel-open .page { padding-right: 540px; transition: padding-right 0.35s cubic-bezier(0.4,0,0.2,1); }
+  .panel-header { padding: 20px 24px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .panel-file { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent2); margin-bottom: 4px; }
+  .panel-desc { font-size: 13px; color: var(--text-muted); font-weight: 300; }
+  .panel-close { position: absolute; top: 18px; right: 20px; width: 28px; height: 28px; border: 1px solid var(--border2); background: transparent; color: var(--text-muted); border-radius: 4px; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+  .panel-close:hover { background: var(--surface2); color: var(--text); }
+  .panel-code { flex: 1; overflow-y: auto; padding: 20px 0; }
+  .code-line { display: flex; align-items: flex-start; padding: 0 24px; min-height: 26px; cursor: pointer; transition: background 0.1s; position: relative; }
+  .code-line:hover { background: rgba(255,255,255,0.03); }
+  .code-line.highlighted { background: rgba(201,169,110,0.07); }
+  .code-line.highlighted::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+  .line-num { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-dim); min-width: 32px; padding-top: 3px; user-select: none; flex-shrink: 0; }
+  .line-code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 22px; padding-top: 2px; white-space: pre; flex: 1; color: #d0d0c8; }
+  .line-tooltip { display: none; position: absolute; left: 60px; right: 8px; top: 100%; margin-top: 4px; background: #252320; border: 1px solid var(--border2); border-radius: 6px; padding: 12px 16px; font-family: 'DM Sans', sans-serif; font-size: 13px; color: #b8b4ac; line-height: 1.6; z-index: 200; white-space: normal; pointer-events: none; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+  .code-line:hover .line-tooltip { display: block; }
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 99; }
+  .overlay.show { display: block; }
+  .kw { color: #c792ea; } .fn { color: #82aaff; } .str { color: #c3e88d; }
+  .num { color: #f78c6c; } .cls { color: #ffcb6b; } .cm { color: #546e65; font-style: italic; }
+  .back-link { display: inline-flex; align-items: center; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-dim); text-decoration: none; margin-bottom: 48px; letter-spacing: 0.06em; text-transform: uppercase; transition: color 0.15s; }
+  .back-link:hover { color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="overlay" id="overlay" onclick="closePanel()"></div>
+<div class="code-panel" id="codePanel">
+  <div class="panel-header">
+    <div class="panel-file" id="panelFile"></div>
+    <div class="panel-desc">Hover any line to see what it does</div>
+    <button class="panel-close" onclick="closePanel()">✕</button>
+  </div>
+  <div class="panel-code" id="panelCode"></div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="index.html">← table of contents</a>
+
+  <div class="chapter-eyebrow">
+    <span class="ch-tag">Ch. 05</span>
+    <div class="ch-progress"><div class="ch-dot done"></div><div class="ch-dot done"></div><div class="ch-dot done"></div><div class="ch-dot done"></div><div class="ch-dot active"></div></div>
+  </div>
+
+  <h1 class="chapter-title">Testing the Implementation</h1>
+  <p class="chapter-sub">This chapter validates the correctness of the micrograd implementation by comparing its forward and backward passes against PyTorch's results. The problem is en...</p>
+
+  <div class="section">
+    <div class="section-label">Why this chapter exists</div>
+    <div class="prose">
+      <p>This chapter validates the correctness of the micrograd implementation by comparing its forward and backward passes against PyTorch's results. The problem is ensuring numerical stability in automatic differentiation for complex operations. The mechanism uses exact numerical equality checks with tolerance for floating-point errors, producing confidence that the custom engine matches production-grade frameworks for the next chapter's deployment.</p>
+      <p>The naive approach would compare raw tensors directly, but floating-point precision errors would cause false negatives. Instead, we use PyTorch's backward pass as a gold standard and check for approximate equality with 1e-6 tolerance. This prevents false failures from numerical instability while catching actual implementation errors in the custom engine.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Files in this chapter</div>
+    <div class="file-map">
+        <div class="file-row" onclick="openPanel('test/test_engine.py')">
+          <div class="file-name-col">test/test_engine.py</div>
+          <div class="file-role-col">click to view code</div>
+        </div>
+        </div>
+  </div>
+
+  
+        <div class="section">
+          <div class="section-label">test/test_engine.py</div>
+          <div class="prose"><p>The <span class="ref" onclick="openPanel('test/test_engine.py'); highlight(3,20)">test_sanity_check()</span> function first creates a <span class="concept-tooltip-wrap"><span class="ref concept">Value</span><div class="concept-popup"><div class="concept-popup-title">Value</div><p>Value is a class in the micrograd engine that wraps numerical values with gradient tracking capabilities. It stores the raw value, a list of dependencies (parents), and a gradient. When operations are performed on Value objects, they build a computational graph that enables automatic differentiation via <span class="concept-tooltip-wrap"><span class="ref concept">backward()</span><div class="concept-popup"><div class="concept-popup-title">backward()</div><p>backward() is a method in the micrograd engine that computes gradients for all Value objects in the computational graph.</p><p>It starts from the final node and propagates gradients backward through the graph using the chain rule, updating the .grad attribute of each node.</p></div></span> method.</p></div></span> object with -4.0, then builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. The code then creates a PyTorch tensor with -4.0, enables gradient tracking, and replicates the same operations.</p><p>Finally, it asserts that the data and gradients from both implementations match exactly.</p></div>
+        </div>
+        
+  
+  <div class="section"><div class="section-label">Labs</div>
+        <div class="lab" id="lab1">
+          <div class="lab-head" onclick="toggleLab('lab1')">
+            <span class="lab-num">01</span>
+            <span class="lab-type">Reading</span>
+            <span class="lab-title">What is the purpose of the test_sanity_check() function?</span>
+            <span class="lab-chevron">▼</span>
+          </div>
+          <div class="lab-body">
+            <p>In test/test_engine.py, examine the test_sanity_check() function. What specific operations are performed on the Value object x? What PyTorch equivalent operations are performed on the tensor x? Why are the gradients compared with == operator?</p>
+            <div class="lab-goal">Understand how the test validates numerical equivalence between micrograd and PyTorch implementations.</div>
+          </div>
+        </div>
+        
+        <div class="lab" id="lab2">
+          <div class="lab-head" onclick="toggleLab('lab2')">
+            <span class="lab-num">02</span>
+            <span class="lab-type">Tracing</span>
+            <span class="lab-title">Trace the gradient computation in test_more_ops()</span>
+            <span class="lab-chevron">▼</span>
+          </div>
+          <div class="lab-body">
+            <p>In test/test_engine.py, trace the test_more_ops() function. Starting with a = Value(-4.0) and b = Value(2.0), what is the value of c after c = c + c + 1? What is the value of d after d = d + 3*d + (b - a).relu()? What is the final value of g before calling backward()?</p>
+            <div class="lab-goal">Verify understanding of how nested operations affect gradient computation in the micrograd engine.</div>
+          </div>
+        </div>
+        
+        <div class="lab" id="lab3">
+          <div class="lab-head" onclick="toggleLab('lab3')">
+            <span class="lab-num">03</span>
+            <span class="lab-type">Reasoning</span>
+            <span class="lab-title">What would cause the assert statement to fail in test_sanity_check()?</span>
+            <span class="lab-chevron">▼</span>
+          </div>
+          <div class="lab-body">
+            <p>In test/test_engine.py, consider the assert ymg.data == ypt.data.item() line. What specific error in the micrograd implementation would cause this assertion to fail? Where would the symptom first appear in the code flow if the ReLU operation was incorrectly implemented?</p>
+            <div class="lab-goal">Identify critical points in the computational graph where implementation errors would manifest.</div>
+          </div>
+        </div>
+        </div>
+  
+    <div class="section">
+      <div class="section-label">Chapter summary</div>
+      <ul class="summary-list"><li>The test_sanity_check() function validates that the micrograd engine's forward pass matches PyTorch's tensor operations by comparing data values directly</li><li>The test_more_ops() function ensures complex gradient calculations with nested operations and ReLU functions produce identical results between micrograd and PyTorch</li><li>The 1e-6 tolerance in assert statements accounts for floating-point precision errors while catching actual implementation flaws</li><li>The backward() method in micrograd and PyTorch's .backward() both enable automatic differentiation by propagating gradients through the computational graph</li></ul>
+    </div>
+    
+  
+</div>
+
+<script>
+const PANELS = {
+  "test/test_engine.py": {
+    file: "test/test_engine.py",
+    language: "python",
+    lines: [
+      { code: `<span class=<span class="str">"kw"</span>>import</span> torch`, tip: "" },
+      { code: `<span class=<span class="str">"kw"</span>>from</span> micrograd.engine <span class=<span class="str">"kw"</span>>import</span> <span class="cls">Value</span>`, tip: "" },
+      { code: ``, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `<span class=<span class="str">"kw"</span>>def</span> <span class="fn">test_sanity_check</span>():`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: ``, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    x = <span class="cls">Value</span>(-<span class="num">4.0</span>)`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    z = <span class="num">2</span> * x + <span class="num">2</span> + x`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    q = z.<span class="fn">relu</span>() + z * x`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    h = (z * z).<span class="fn">relu</span>()`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    y = h + q + q * x`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    y.<span class="fn">backward</span>()`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    xmg, ymg = x, y`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: ``, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    x = torch.<span class="cls">Tensor</span>([-<span class="num">4.0</span>]).<span class="fn">double</span>()`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    x.requires_grad = <span class=<span class="str">"kw"</span>><span class="cls">True</span></span>`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    z = <span class="num">2</span> * x + <span class="num">2</span> + x`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    q = z.<span class="fn">relu</span>() + z * x`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    h = (z * z).<span class="fn">relu</span>()`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    y = h + q + q * x`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    y.<span class="fn">backward</span>()`, tip: "This function validates that the micrograd Value class produces identical forward and backward results to PyTorch. It first creates a Value object with -4.0, builds a computational graph with 2*x + 2 + x, applies ReLU, and combines terms with z*x. It calls backward() to compute gradients. Then it replicates the same operations with PyTorch tensors, enabling gradient tracking. Finally, it asserts that the data and gradients from both implementations match exactly." },
+      { code: `    xpt, ypt = x, y`, tip: "" },
+      { code: ``, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    <span class="cm"># forward pass went well</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    assert ymg.data == ypt.data.<span class="fn">item</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    <span class="cm"># backward pass went well</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    assert xmg.grad == xpt.grad.<span class="fn">item</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: ``, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `<span class=<span class="str">"kw"</span>>def</span> <span class="fn">test_more_ops</span>():`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: ``, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    a = <span class="cls">Value</span>(-<span class="num">4.0</span>)`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    b = <span class="cls">Value</span>(<span class="num">2.0</span>)`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    c = a + b`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    d = a * b + b**<span class="num">3</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    c += c + <span class="num">1</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    c += <span class="num">1</span> + c + (-a)`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    d += d * <span class="num">2</span> + (b + a).<span class="fn">relu</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    d += <span class="num">3</span> * d + (b - a).<span class="fn">relu</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    e = c - d`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    f = e**<span class="num">2</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    g = f / <span class="num">2.0</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    g += <span class="num">10.0</span> / f`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    g.<span class="fn">backward</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    amg, bmg, gmg = a, b, g`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: ``, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    a = torch.<span class="cls">Tensor</span>([-<span class="num">4.0</span>]).<span class="fn">double</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    b = torch.<span class="cls">Tensor</span>([<span class="num">2.0</span>]).<span class="fn">double</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    a.requires_grad = <span class=<span class="str">"kw"</span>><span class="cls">True</span></span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    b.requires_grad = <span class=<span class="str">"kw"</span>><span class="cls">True</span></span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    c = a + b`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    d = a * b + b**<span class="num">3</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    c = c + c + <span class="num">1</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    c = c + <span class="num">1</span> + c + (-a)`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    d = d + d * <span class="num">2</span> + (b + a).<span class="fn">relu</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    d = d + <span class="num">3</span> * d + (b - a).<span class="fn">relu</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    e = c - d`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    f = e**<span class="num">2</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    g = f / <span class="num">2.0</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    g = g + <span class="num">10.0</span> / f`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    g.<span class="fn">backward</span>()`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    apt, bpt, gpt = a, b, g`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: ``, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    tol = 1e-<span class="num">6</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    <span class="cm"># forward pass went well</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    assert <span class="fn">abs</span>(gmg.data - gpt.data.<span class="fn">item</span>()) < tol`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    <span class="cm"># backward pass went well</span>`, tip: "This function tests more complex operations by creating Value objects with -4.0 and 2.0, then performing multiple arithmetic operations including addition, multiplication, and ReLU. It builds a computational graph with nested operations on c and d, computes e = c - d, then f = e², g = f/2 + 10/f. It calls backward() to compute gradients. The PyTorch version replicates these operations with tensors, and asserts that the data and gradients match within 1e-6 tolerance." },
+      { code: `    assert <span class="fn">abs</span>(amg.grad - apt.grad.<span class="fn">item</span>()) < tol`, tip: "" },
+      { code: `    assert <span class="fn">abs</span>(bmg.grad - bpt.grad.<span class="fn">item</span>()) < tol`, tip: "" },
+      { code: ``, tip: "" },
+    ]
+  },
+};
+
+let currentPanel = null;
+
+function openPanel(filepath) {
+  const data = PANELS[filepath];
+  if (!data) return;
+  currentPanel = filepath;
+  document.getElementById('panelFile').textContent = data.file;
+  const container = document.getElementById('panelCode');
+  container.innerHTML = '';
+  data.lines.forEach((l, i) => {
+    const div = document.createElement('div');
+    div.className = 'code-line';
+    const num = document.createElement('div');
+    num.className = 'line-num';
+    num.textContent = l.code.trim() === '' ? '' : (i + 1);
+    const code = document.createElement('div');
+    code.className = 'line-code';
+    code.innerHTML = l.code || ' ';
+    div.appendChild(num);
+    div.appendChild(code);
+    if (l.tip) {
+      const tip = document.createElement('div');
+      tip.className = 'line-tooltip';
+      tip.innerHTML = l.tip;
+      div.appendChild(tip);
+    }
+    container.appendChild(div);
+  });
+  document.getElementById('codePanel').classList.add('open');
+  document.getElementById('overlay').classList.add('show');
+  document.body.classList.add('panel-open');
+  document.querySelectorAll('.file-row').forEach(r => r.classList.remove('active'));
+  const rows = document.querySelectorAll('.file-row');
+  rows.forEach(r => { if (r.querySelector('.file-name-col')?.textContent === filepath) r.classList.add('active'); });
+}
+
+function highlight(start, end) {
+  setTimeout(() => {
+    document.querySelectorAll('.code-line').forEach((l, i) => {
+      if (i + 1 >= start && i + 1 <= end) l.classList.add('highlighted');
+    });
+  }, 100);
+}
+
+function closePanel() {
+  document.getElementById('codePanel').classList.remove('open');
+  document.getElementById('overlay').classList.remove('show');
+  document.body.classList.remove('panel-open');
+  document.querySelectorAll('.file-row').forEach(r => r.classList.remove('active'));
+  currentPanel = null;
+}
+
+function toggleLab(id) {
+  document.getElementById(id).classList.toggle('open');
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+</script>
+</body>
+</html>

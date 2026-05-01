@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch.2 — Building the Computational Graph with Value</title>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f0e0d; --surface: #161513; --surface2: #1d1b19;
+    --border: rgba(255,255,255,0.07); --border2: rgba(255,255,255,0.12);
+    --text: #e8e4dc; --text-muted: #8a8478; --text-dim: #4a4740;
+    --accent: #c9a96e; --accent2: #7eb8a4; --accent3: #9b8fd4;
+    --code-bg: #131211;
+  }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 16px; line-height: 1.8; }
+  .page { max-width: 780px; margin: 0 auto; padding: 80px 40px 120px; }
+  .chapter-eyebrow { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
+  .ch-tag { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid rgba(201,169,110,0.25); padding: 4px 10px; border-radius: 3px; }
+  .ch-progress { display: flex; gap: 4px; align-items: center; }
+  .ch-dot { width: 20px; height: 3px; border-radius: 2px; background: var(--text-dim); }
+  .ch-dot.done { background: var(--accent2); }
+  .ch-dot.active { background: var(--accent); }
+  .chapter-title { font-family: 'Lora', serif; font-size: 52px; font-weight: 400; line-height: 1.1; color: var(--text); margin-bottom: 16px; letter-spacing: -0.02em; }
+  .chapter-sub { font-size: 17px; color: var(--text-muted); font-weight: 300; margin-bottom: 56px; max-width: 560px; line-height: 1.6; }
+  .section-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .section { margin-bottom: 64px; }
+  .prose p { font-size: 16.5px; line-height: 1.85; color: #ccc8c0; margin-bottom: 24px; font-weight: 300; }
+  .ref { position: relative; color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 13.5px; background: rgba(201,169,110,0.08); border: 1px solid rgba(201,169,110,0.18); padding: 1px 7px; border-radius: 4px; cursor: pointer; transition: all 0.15s ease; display: inline-block; white-space: nowrap; }
+  .ref:hover { background: rgba(201,169,110,0.16); border-color: rgba(201,169,110,0.4); color: #e8c98a; }
+  .ref.concept { color: var(--accent2); background: rgba(126,184,164,0.08); border-color: rgba(126,184,164,0.2); }
+  .ref.concept:hover { background: rgba(126,184,164,0.16); border-color: var(--accent2); }
+  .concept-tooltip-wrap { position: relative; display: inline; }
+  .concept-popup { display: none; position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: 300px; background: #1a1917; border: 1px solid rgba(126,184,164,0.3); border-radius: 8px; padding: 14px; z-index: 300; pointer-events: none; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+  .concept-tooltip-wrap:hover .concept-popup { display: block; }
+  .concept-popup-title { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--accent2); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; }
+  .concept-popup p { font-size: 12.5px; color: #a0a090; line-height: 1.65; margin: 0; font-weight: 300; }
+  .file-map { display: flex; flex-direction: column; gap: 2px; }
+  .file-row { display: flex; border-radius: 5px; overflow: hidden; border: 1px solid var(--border); cursor: pointer; transition: border-color 0.15s; }
+  .file-row:hover { border-color: var(--border2); }
+  .file-row.active { border-color: rgba(201,169,110,0.4); }
+  .file-name-col { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent); padding: 10px 14px; background: var(--surface2); min-width: 200px; display: flex; align-items: center; flex-shrink: 0; }
+  .file-role-col { font-size: 13px; color: var(--text-muted); padding: 10px 16px; background: var(--surface); display: flex; align-items: center; flex: 1; font-weight: 300; }
+  .flow-row { display: grid; grid-template-columns: 1fr 40px 1fr 40px 1fr; gap: 0; align-items: stretch; }
+  .flow-node { border: 1px solid var(--border); border-radius: 6px; padding: 16px 18px; background: var(--surface); }
+  .flow-node.active-node { border-color: rgba(201,169,110,0.4); background: rgba(201,169,110,0.04); }
+  .flow-arrow-col { display: flex; align-items: center; justify-content: center; color: var(--text-dim); font-size: 18px; }
+  .flow-dir { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .flow-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 8px; }
+  .flow-vals { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent2); line-height: 1.8; }
+  .lab { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+  .lab-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: var(--surface2); border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; }
+  .lab-num { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--accent); border: 1px solid rgba(201,169,110,0.3); padding: 2px 8px; border-radius: 3px; }
+  .lab-type { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; }
+  .lab-title { font-size: 14px; font-weight: 400; color: var(--text); flex: 1; }
+  .lab-chevron { color: var(--text-dim); font-size: 12px; transition: transform 0.2s; }
+  .lab.open .lab-chevron { transform: rotate(180deg); }
+  .lab-body { display: none; padding: 20px 24px; background: var(--surface); }
+  .lab.open .lab-body { display: block; }
+  .lab-body p { font-size: 14.5px; color: #b8b0a4; line-height: 1.8; font-weight: 300; margin-bottom: 14px; }
+  .lab-goal { margin-top: 16px; padding: 10px 14px; background: rgba(126,184,164,0.06); border-left: 2px solid var(--accent2); border-radius: 0 4px 4px 0; font-size: 12.5px; color: var(--text-muted); font-style: italic; }
+  .summary-list { list-style: none; }
+  .summary-list li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 14.5px; color: #b8b4ac; font-weight: 300; line-height: 1.65; }
+  .summary-list li:last-child { border-bottom: none; }
+  .summary-list li::before { content: '—'; color: var(--accent); flex-shrink: 0; font-family: 'JetBrains Mono', monospace; }
+  .next-chapter { margin-top: 80px; padding: 32px 36px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: border-color 0.2s; text-decoration: none; }
+  .next-chapter:hover { border-color: var(--border2); }
+  .next-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; }
+  .next-title { font-family: 'Lora', serif; font-size: 24px; color: var(--text); font-weight: 400; }
+  .next-arrow { font-size: 28px; color: var(--text-dim); }
+  .code-panel { position: fixed; top: 0; right: -540px; width: 520px; height: 100vh; background: var(--code-bg); border-left: 1px solid var(--border2); display: flex; flex-direction: column; transition: right 0.35s cubic-bezier(0.4,0,0.2,1); z-index: 100; overflow: hidden; box-shadow: -8px 0 32px rgba(0,0,0,0.4); }
+  .code-panel.open { right: 0; }
+  body.panel-open .page { padding-right: 540px; transition: padding-right 0.35s cubic-bezier(0.4,0,0.2,1); }
+  .panel-header { padding: 20px 24px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .panel-file { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent2); margin-bottom: 4px; }
+  .panel-desc { font-size: 13px; color: var(--text-muted); font-weight: 300; }
+  .panel-close { position: absolute; top: 18px; right: 20px; width: 28px; height: 28px; border: 1px solid var(--border2); background: transparent; color: var(--text-muted); border-radius: 4px; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+  .panel-close:hover { background: var(--surface2); color: var(--text); }
+  .panel-code { flex: 1; overflow-y: auto; padding: 20px 0; }
+  .code-line { display: flex; align-items: flex-start; padding: 0 24px; min-height: 26px; cursor: pointer; transition: background 0.1s; position: relative; }
+  .code-line:hover { background: rgba(255,255,255,0.03); }
+  .code-line.highlighted { background: rgba(201,169,110,0.07); }
+  .code-line.highlighted::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+  .line-num { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-dim); min-width: 32px; padding-top: 3px; user-select: none; flex-shrink: 0; }
+  .line-code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 22px; padding-top: 2px; white-space: pre; flex: 1; color: #d0d0c8; }
+  .line-tooltip { display: none; position: absolute; left: 60px; right: 8px; top: 100%; margin-top: 4px; background: #252320; border: 1px solid var(--border2); border-radius: 6px; padding: 12px 16px; font-family: 'DM Sans', sans-serif; font-size: 13px; color: #b8b4ac; line-height: 1.6; z-index: 200; white-space: normal; pointer-events: none; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+  .code-line:hover .line-tooltip { display: block; }
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 99; }
+  .overlay.show { display: block; }
+  .kw { color: #c792ea; } .fn { color: #82aaff; } .str { color: #c3e88d; }
+  .num { color: #f78c6c; } .cls { color: #ffcb6b; } .cm { color: #546e65; font-style: italic; }
+  .back-link { display: inline-flex; align-items: center; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-dim); text-decoration: none; margin-bottom: 48px; letter-spacing: 0.06em; text-transform: uppercase; transition: color 0.15s; }
+  .back-link:hover { color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="overlay" id="overlay" onclick="closePanel()"></div>
+<div class="code-panel" id="codePanel">
+  <div class="panel-header">
+    <div class="panel-file" id="panelFile"></div>
+    <div class="panel-desc">Hover any line to see what it does</div>
+    <button class="panel-close" onclick="closePanel()">✕</button>
+  </div>
+  <div class="panel-code" id="panelCode"></div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="index.html">← table of contents</a>
+
+  <div class="chapter-eyebrow">
+    <span class="ch-tag">Ch. 02</span>
+    <div class="ch-progress"><div class="ch-dot done"></div><div class="ch-dot active"></div><div class="ch-dot "></div><div class="ch-dot "></div><div class="ch-dot "></div></div>
+  </div>
+
+  <h1 class="chapter-title">Building the Computational Graph with Value</h1>
+  <p class="chapter-sub">This chapter builds a computational graph using the Value class to enable automatic differentiation. The problem is to track gradients through mathematical oper...</p>
+
+  <div class="section">
+    <div class="section-label">Why this chapter exists</div>
+    <div class="prose">
+      <p>This chapter builds a computational graph using the Value class to enable automatic differentiation. The problem is to track gradients through mathematical operations, which is essential for training neural networks. The solution uses a scalar value container with backward pass logic, allowing operations like addition and multiplication to build a graph of dependencies. This produces a foundation for the next chapter's neural network components, where gradients will be computed via backpropagation.</p>
+      <p>The naive way to compute gradients would require manual chain rule implementation for each operation, which is error-prone and inefficient. The approach here uses a computational graph with Value objects that automatically track dependencies and compute gradients via backward passes. This prevents gradient calculation errors and enables scalable differentiation for complex neural network operations.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Files in this chapter</div>
+    <div class="file-map">
+        <div class="file-row" onclick="openPanel('micrograd/engine.py')">
+          <div class="file-name-col">micrograd/engine.py</div>
+          <div class="file-role-col">click to view code</div>
+        </div>
+        </div>
+  </div>
+
+  
+        <div class="section">
+          <div class="section-label">micrograd/engine.py</div>
+          <div class="prose"><p>The Value class stores scalar values and gradients, forming the basis of the <span class="concept-tooltip-wrap"><span class="ref concept">computational graph</span><div class="concept-popup"><div class="concept-popup-title">computational graph</div><p>A directed acyclic graph where nodes represent operations and edges represent data flow. In this code, Value objects form nodes with edges defined by _prev, enabling automatic gradient calculation via backward passes.</p></div></span>. The __init__ function initializes data, gradient, and internal variables for graph construction.</p><p>The __add__ function handles addition by creating a new Value node, converting non-Value inputs, and defining backward pass logic. The __mul__ function does the same for multiplication with chain rule implementation. The __pow__ function supports exponentiation with gradient calculation.</p><p>The relu function applies the rectified linear unit activation, storing gradients for backpropagation. The backward method performs <span class="concept-tooltip-wrap"><span class="ref concept">topological sorting</span><div class="concept-popup"><div class="concept-popup-title">topological sorting</div><p>Reordering nodes in a computational graph to ensure dependencies are resolved before computation. The backward() method uses topological sorting to apply chain rule gradients correctly.</p></div></span> of nodes and applies chain rule gradients.</p><p>All operator overloads (like __neg__ and __truediv__) build the graph with proper gradient rules.</p></div>
+        </div>
+        
+  
+    <div class="section">
+      <div class="section-label">Data flow</div>
+      <div class="flow-row">
+        <div class="flow-node">
+          <div class="flow-dir">← from ch.1</div>
+          <div class="flow-title">Introduction to the Neural Network</div>
+          <div class="flow-vals">float/int scalars, other Value objects, and operation symbols (like '+')</div>
+        </div>
+        <div class="flow-arrow-col">→</div>
+        <div class="flow-node active-node">
+          <div class="flow-dir">this chapter</div>
+          <div class="flow-title">Building the Computational Graph with Value</div>
+          <div class="flow-vals">transformation happens here</div>
+        </div>
+        <div class="flow-arrow-col">→</div>
+        <div class="flow-node">
+          <div class="flow-dir">to ch.3 →</div>
+          <div class="flow-title">Implementing Neural Network Components</div>
+          <div class="flow-vals">Value objects containing data and gradient attributes, with _prev tracking dependencies for backpropagation</div>
+        </div>
+      </div>
+    </div>
+    
+  <div class="section"><div class="section-label">Labs</div>
+        <div class="lab" id="lab1">
+          <div class="lab-head" onclick="toggleLab('lab1')">
+            <span class="lab-num">01</span>
+            <span class="lab-type">Reading</span>
+            <span class="lab-title">Understanding Value.backward()</span>
+            <span class="lab-chevron">▼</span>
+          </div>
+          <div class="lab-body">
+            <p>What does the backward() method do with the topo list? How does the reversed(topo) order ensure correct gradient propagation? What would happen if we didn't sort the nodes topologically?</p>
+            <div class="lab-goal">Understand how topological sorting enables correct gradient computation</div>
+          </div>
+        </div>
+        
+        <div class="lab" id="lab2">
+          <div class="lab-head" onclick="toggleLab('lab2')">
+            <span class="lab-num">02</span>
+            <span class="lab-type">Tracing</span>
+            <span class="lab-title">Tracing Value.__add__</span>
+            <span class="lab-chevron">▼</span>
+          </div>
+          <div class="lab-body">
+            <p>If a = Value(2), b = Value(3), what is the data and grad of the output node after a + b? What happens to the gradients during backward pass?</p>
+            <div class="lab-goal">Verify gradient accumulation logic in addition operation</div>
+          </div>
+        </div>
+        
+        <div class="lab" id="lab3">
+          <div class="lab-head" onclick="toggleLab('lab3')">
+            <span class="lab-num">03</span>
+            <span class="lab-type">Reasoning</span>
+            <span class="lab-title">Broken Gradient Calculation</span>
+            <span class="lab-chevron">▼</span>
+          </div>
+          <div class="lab-body">
+            <p>If the __mul__ function forgot to multiply out.grad by other.data, what would happen during backward pass? Where would the error first manifest in a neural network?</p>
+            <div class="lab-goal">Identify critical gradient calculation dependencies</div>
+          </div>
+        </div>
+        </div>
+  
+    <div class="section">
+      <div class="section-label">Chapter summary</div>
+      <ul class="summary-list"><li>The Value.__init__ method is critical for initializing gradient tracking with _backward and _prev attributes</li><li>The __add__ and __mul__ methods implement core operations with correct gradient accumulation via chain rule</li><li>The backward() method's topological sorting ensures gradients are applied in the correct computation order</li><li>Operator overloads like __truediv__ and __rpow__ extend the computational graph to handle complex mathematical operations</li></ul>
+    </div>
+    
+  
+        <a class="next-chapter" href="chapter_3.html">
+          <div>
+            <div class="next-label">Next chapter</div>
+            <div class="next-title">Implementing Neural Network Components</div>
+          </div>
+          <div class="next-arrow">→</div>
+        </a>
+        
+</div>
+
+<script>
+const PANELS = {
+  "micrograd/engine.py": {
+    file: "micrograd/engine.py",
+    language: "python",
+    lines: [
+      { code: ``, tip: "" },
+      { code: `<span class=<span class="str">"kw"</span>>class</span> <span class="cls">Value</span>:`, tip: "" },
+      { code: `    <span class="str">""</span><span class="str">" stores a single scalar value <span class="</span>kw<span class="str">">and</span> its gradient "</span><span class="str">""</span>`, tip: "" },
+      { code: ``, tip: "Initializes a Value with data, gradient, and internal graph variables. The _backward lambda handles gradient computation, _prev tracks child nodes, and _op stores operation type. Fails if gradient tracking is not properly initialized." },
+      { code: `    <span class=<span class="str">"kw"</span>>def</span> <span class="fn">__init__</span>(self, data, _children=(), _op=<span class="str">''</span>):`, tip: "Initializes a Value with data, gradient, and internal graph variables. The _backward lambda handles gradient computation, _prev tracks child nodes, and _op stores operation type. Fails if gradient tracking is not properly initialized." },
+      { code: `        self.data = data`, tip: "Initializes a Value with data, gradient, and internal graph variables. The _backward lambda handles gradient computation, _prev tracks child nodes, and _op stores operation type. Fails if gradient tracking is not properly initialized." },
+      { code: `        self.grad = <span class="num">0</span>`, tip: "Initializes a Value with data, gradient, and internal graph variables. The _backward lambda handles gradient computation, _prev tracks child nodes, and _op stores operation type. Fails if gradient tracking is not properly initialized." },
+      { code: `        <span class="cm"># internal variables used for autograd graph construction</span>`, tip: "Initializes a Value with data, gradient, and internal graph variables. The _backward lambda handles gradient computation, _prev tracks child nodes, and _op stores operation type. Fails if gradient tracking is not properly initialized." },
+      { code: `        self._backward = <span class=<span class="str">"kw"</span>>lambda</span>: <span class=<span class="str">"kw"</span>><span class="cls">None</span></span>`, tip: "Initializes a Value with data, gradient, and internal graph variables. The _backward lambda handles gradient computation, _prev tracks child nodes, and _op stores operation type. Fails if gradient tracking is not properly initialized." },
+      { code: `        self._prev = <span class="fn">set</span>(_children)`, tip: "Initializes a Value with data, gradient, and internal graph variables. The _backward lambda handles gradient computation, _prev tracks child nodes, and _op stores operation type. Fails if gradient tracking is not properly initialized." },
+      { code: `        self._op = _op <span class="cm"># the op that produced this node, for graphviz / debugging / etc</span>`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: ``, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `    <span class=<span class="str">"kw"</span>>def</span> <span class="fn">__add__</span>(self, other):`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `        other = other <span class=<span class="str">"kw"</span>>if</span> <span class="fn">isinstance</span>(other, <span class="cls">Value</span>) <span class=<span class="str">"kw"</span>>else</span> <span class="cls">Value</span>(other)`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `        out = <span class="cls">Value</span>(self.data + other.data, (self, other), <span class="str">'+'</span>)`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: ``, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `        <span class=<span class="str">"kw"</span>>def</span> <span class="fn">_backward</span>():`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `            self.grad += out.grad`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `            other.grad += out.grad`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `        out._backward = _backward`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: ``, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> out`, tip: "Handles addition by creating a new Value node. Converts non-Value inputs to Value objects. Defines _backward to accumulate gradients via chain rule. Returns new Value with summed data and '+' operation. Fails if backward pass logic is incorrect." },
+      { code: ``, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `    <span class=<span class="str">"kw"</span>>def</span> <span class="fn">__mul__</span>(self, other):`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `        other = other <span class=<span class="str">"kw"</span>>if</span> <span class="fn">isinstance</span>(other, <span class="cls">Value</span>) <span class=<span class="str">"kw"</span>>else</span> <span class="cls">Value</span>(other)`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `        out = <span class="cls">Value</span>(self.data * other.data, (self, other), <span class="str">'*'</span>)`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: ``, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `        <span class=<span class="str">"kw"</span>>def</span> <span class="fn">_backward</span>():`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `            self.grad += other.data * out.grad`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `            other.grad += self.data * out.grad`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `        out._backward = _backward`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: ``, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> out`, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: ``, tip: "Handles multiplication by creating a new Value node. Defines _backward to apply product rule for gradients. Returns new Value with multiplied data and '*' operation. Fails if gradient accumulation is wrong." },
+      { code: `    <span class=<span class="str">"kw"</span>>def</span> <span class="fn">__pow__</span>(self, other):`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `        assert <span class="fn">isinstance</span>(other, (int, float)), <span class="str">"only supporting int/float powers <span class="</span>kw<span class="str">">for</span> now"</span>`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `        out = <span class="cls">Value</span>(self.data**other, (self,), f<span class="str">'**{other}'</span>)`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: ``, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `        <span class=<span class="str">"kw"</span>>def</span> <span class="fn">_backward</span>():`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `            self.grad += (other * self.data**(other-<span class="num">1</span>)) * out.grad`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `        out._backward = _backward`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: ``, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> out`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: ``, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `    <span class=<span class="str">"kw"</span>>def</span> <span class="fn">relu</span>(self):`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: `        out = <span class="cls">Value</span>(<span class="num">0</span> <span class=<span class="str">"kw"</span>>if</span> self.data < <span class="num">0</span> <span class=<span class="str">"kw"</span>>else</span> self.data, (self,), <span class="str">'<span class="cls">ReLU</span>'</span>)`, tip: "Handles exponentiation with integer/float powers. Defines _backward to apply power rule for gradients. Returns new Value with powered data and '**' operation. Fails if power calculation is incorrect." },
+      { code: ``, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `        <span class=<span class="str">"kw"</span>>def</span> <span class="fn">_backward</span>():`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `            self.grad += (out.data > <span class="num">0</span>) * out.grad`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `        out._backward = _backward`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: ``, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> out`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: ``, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `    <span class=<span class="str">"kw"</span>>def</span> <span class="fn">backward</span>(self):`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: ``, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `        <span class="cm"># topological order all of the children in the graph</span>`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `        topo = []`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `        visited = <span class="fn">set</span>()`, tip: "Applies ReLU activation, storing 0 for negative inputs. Defines _backward to propagate gradients only for positive values. Returns new Value with ReLU operation. Fails if gradient cutoff is incorrect." },
+      { code: `        <span class=<span class="str">"kw"</span>>def</span> <span class="fn">build_topo</span>(v):`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `            <span class=<span class="str">"kw"</span>>if</span> v <span class=<span class="str">"kw"</span>>not</span> <span class=<span class="str">"kw"</span>>in</span> visited:`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `                visited.<span class="fn">add</span>(v)`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `                <span class=<span class="str">"kw"</span>>for</span> child <span class=<span class="str">"kw"</span>>in</span> v._prev:`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `                    <span class="fn">build_topo</span>(child)`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `                topo.<span class="fn">append</span>(v)`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `        <span class="fn">build_topo</span>(self)`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: ``, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `        <span class="cm"># go one variable at a time and apply the chain rule to get its gradient</span>`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `        self.grad = <span class="num">1</span>`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `        <span class=<span class="str">"kw"</span>>for</span> v <span class=<span class="str">"kw"</span>>in</span> <span class="fn">reversed</span>(topo):`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: `            v.<span class="fn">_backward</span>()`, tip: "Computes gradients via topological sorting. Initializes gradient of output node to 1. Applies _backward to all nodes in reverse topological order. Fails if gradient propagation order is wrong." },
+      { code: ``, tip: "" },
+      { code: `    def __neg__(self): <span class="cm"># -self</span>`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> self * -<span class="num">1</span>`, tip: "" },
+      { code: ``, tip: "" },
+      { code: `    def __radd__(self, other): <span class="cm"># other + self</span>`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> self + other`, tip: "" },
+      { code: ``, tip: "" },
+      { code: `    def __sub__(self, other): <span class="cm"># self - other</span>`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> self + (-other)`, tip: "" },
+      { code: ``, tip: "" },
+      { code: `    def __rsub__(self, other): <span class="cm"># other - self</span>`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> other + (-self)`, tip: "" },
+      { code: ``, tip: "" },
+      { code: `    def __rmul__(self, other): <span class="cm"># other * self</span>`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> self * other`, tip: "" },
+      { code: ``, tip: "" },
+      { code: `    def __truediv__(self, other): <span class="cm"># self / other</span>`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> self * other**-<span class="num">1</span>`, tip: "" },
+      { code: ``, tip: "" },
+      { code: `    def __rtruediv__(self, other): <span class="cm"># other / self</span>`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> other * self**-<span class="num">1</span>`, tip: "" },
+      { code: ``, tip: "" },
+      { code: `    <span class=<span class="str">"kw"</span>>def</span> <span class="fn">__repr__</span>(self):`, tip: "" },
+      { code: `        <span class=<span class="str">"kw"</span>>return</span> f<span class="str">"<span class="cls">Value</span>(data={self.data}, grad={self.grad})"</span>`, tip: "" },
+      { code: ``, tip: "" },
+    ]
+  },
+};
+
+let currentPanel = null;
+
+function openPanel(filepath) {
+  const data = PANELS[filepath];
+  if (!data) return;
+  currentPanel = filepath;
+  document.getElementById('panelFile').textContent = data.file;
+  const container = document.getElementById('panelCode');
+  container.innerHTML = '';
+  data.lines.forEach((l, i) => {
+    const div = document.createElement('div');
+    div.className = 'code-line';
+    const num = document.createElement('div');
+    num.className = 'line-num';
+    num.textContent = l.code.trim() === '' ? '' : (i + 1);
+    const code = document.createElement('div');
+    code.className = 'line-code';
+    code.innerHTML = l.code || ' ';
+    div.appendChild(num);
+    div.appendChild(code);
+    if (l.tip) {
+      const tip = document.createElement('div');
+      tip.className = 'line-tooltip';
+      tip.innerHTML = l.tip;
+      div.appendChild(tip);
+    }
+    container.appendChild(div);
+  });
+  document.getElementById('codePanel').classList.add('open');
+  document.getElementById('overlay').classList.add('show');
+  document.body.classList.add('panel-open');
+  document.querySelectorAll('.file-row').forEach(r => r.classList.remove('active'));
+  const rows = document.querySelectorAll('.file-row');
+  rows.forEach(r => { if (r.querySelector('.file-name-col')?.textContent === filepath) r.classList.add('active'); });
+}
+
+function highlight(start, end) {
+  setTimeout(() => {
+    document.querySelectorAll('.code-line').forEach((l, i) => {
+      if (i + 1 >= start && i + 1 <= end) l.classList.add('highlighted');
+    });
+  }, 100);
+}
+
+function closePanel() {
+  document.getElementById('codePanel').classList.remove('open');
+  document.getElementById('overlay').classList.remove('show');
+  document.body.classList.remove('panel-open');
+  document.querySelectorAll('.file-row').forEach(r => r.classList.remove('active'));
+  currentPanel = null;
+}
+
+function toggleLab(id) {
+  document.getElementById(id).classList.toggle('open');
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+</script>
+</body>
+</html>
