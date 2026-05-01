@@ -289,17 +289,3 @@ python main.py
 
 ---
 
-## Roadmap
-
-* AST-based code understanding
-* Embedding + vector search (RAG)
-* Incremental analysis for large repos
-* Async / parallel pipeline execution
-* Web interface for repo upload
-* Multi-model support
-
----
-
-## License
-
-MIT
